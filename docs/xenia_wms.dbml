@@ -1,0 +1,192 @@
+// Xenia WMS — физическая схема (PostgreSQL)
+// Импорт: https://dbdiagram.io — Import → DBML
+// Соответствует ORM: app/models/* и миграции alembic/versions (f3 … f6)
+//
+// ENUM-типы создаются в БД как отдельные типы PostgreSQL (см. ревизию f3b2c1010001).
+
+Enum user_role {
+  admin
+  manager
+  viewer
+}
+
+Enum purchase_order_status {
+  draft
+  sent
+  received
+  cancelled
+}
+
+Enum shipment_status {
+  draft
+  confirmed
+  shipped
+  cancelled
+}
+
+Table product_categories {
+  id int [pk, increment, note: 'Суррогатный PK (Base)']
+  name varchar(100) [not null, unique, note: 'Название категории']
+  description text [note: 'Описание']
+  created_at timestamptz [not null, note: 'server_default now()']
+  updated_at timestamptz [not null, note: 'ORM onupdate']
+
+  indexes {
+    name [unique, name: 'product_categories_name_key']
+  }
+}
+
+Table users {
+  id int [pk, increment, note: 'Суррогатный PK (Base)']
+  username varchar(50) [not null, unique, note: 'Логин']
+  email varchar(100) [not null, unique, note: 'Почта']
+  hashed_password text [not null, note: 'bcrypt/passlib']
+  role user_role [not null, note: 'Роль в API']
+  is_active boolean [not null, default: true, note: 'Учётная запись активна']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    username [unique, name: 'users_username_key']
+    email [unique, name: 'users_email_key']
+  }
+}
+
+Table suppliers {
+  id int [pk, increment, note: 'Суррогатный PK (Base)']
+  name varchar(200) [not null]
+  contact_name varchar(100) [null]
+  email varchar(100) [null]
+  phone varchar(20) [null]
+  address text [null]
+  is_active boolean [not null, default: true]
+  service_cities json [not null, note: 'Пустой массив в DDL; иначе закупка только если city склада в списке']
+  supplied_category_ids json [not null, note: 'Пустой массив в DDL; иначе только категории из списка']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table warehouses {
+  id int [pk, increment, note: 'Суррогатный PK (Base)']
+  name varchar(100) [not null]
+  address text [null]
+  city varchar(120) [null, note: 'Сопоставление с suppliers.service_cities (миграция f5b2)']
+  capacity int [null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table products {
+  id int [pk, increment, note: 'Суррогатный PK (Base)']
+  sku varchar(50) [not null, unique, note: 'Артикул']
+  name varchar(200) [not null]
+  category_id int [not null, ref: > product_categories.id, note: 'ON DELETE RESTRICT']
+  unit varchar(20) [not null, default: 'pcs']
+  min_stock int [not null, default: 0, note: 'Порог «низкий остаток»']
+  price decimal(12,2) [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    sku [unique, name: 'products_sku_key']
+    category_id [name: 'ix_products_category_id']
+  }
+}
+
+Table purchase_orders {
+  id int [pk, increment, note: 'Суррогатный PK (Base); шапка заказа поставщику']
+  supplier_id int [not null, ref: > suppliers.id, note: 'ON DELETE RESTRICT']
+  warehouse_id int [not null, ref: > warehouses.id, note: 'ON DELETE RESTRICT']
+  created_by int [null, ref: > users.id, note: 'ON DELETE SET NULL']
+  status purchase_order_status [not null, note: 'При создании сервис выставляет draft']
+  received_at timestamptz [null, note: 'Заполняется при полном received']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    supplier_id [name: 'ix_purchase_orders_supplier_id']
+    warehouse_id [name: 'ix_purchase_orders_warehouse_id']
+  }
+}
+
+Table purchase_items {
+  id int [pk, increment, note: 'Строка заказа (Base)']
+  purchase_order_id int [not null, ref: > purchase_orders.id, note: 'ON DELETE CASCADE']
+  product_id int [not null, ref: > products.id, note: 'ON DELETE RESTRICT']
+  quantity int [not null, note: 'CHECK quantity > 0']
+  received_quantity int [not null, default: 0, note: 'Накопительно принято']
+  unit_price decimal(12,2) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    purchase_order_id [name: 'ix_purchase_items_purchase_order_id']
+    product_id [name: 'ix_purchase_items_product_id']
+  }
+}
+
+Table shipments {
+  id int [pk, increment, note: 'Исходящая отгрузка (Base)']
+  warehouse_id int [not null, ref: > warehouses.id, note: 'ON DELETE RESTRICT']
+  created_by int [null, ref: > users.id, note: 'ON DELETE SET NULL']
+  recipient varchar(200) [not null]
+  status shipment_status [not null]
+  shipped_at timestamptz [null]
+  planned_shipment_at timestamptz [null, note: 'Плановое время; миграция f4a1']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    warehouse_id [name: 'ix_shipments_warehouse_id']
+  }
+}
+
+Table shipment_items {
+  id int [pk, increment]
+  shipment_id int [not null, ref: > shipments.id, note: 'ON DELETE CASCADE']
+  product_id int [not null, ref: > products.id, note: 'ON DELETE RESTRICT']
+  quantity int [not null, note: 'CHECK quantity > 0']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    shipment_id [name: 'ix_shipment_items_shipment_id']
+    product_id [name: 'ix_shipment_items_product_id']
+  }
+}
+
+Table stock {
+  id int [pk, increment, note: 'Регистр остатка; таблица stock (не stocks)']
+  product_id int [not null, ref: > products.id, note: 'ON DELETE RESTRICT']
+  warehouse_id int [not null, ref: > warehouses.id, note: 'ON DELETE RESTRICT']
+  quantity int [not null, default: 0, note: 'CHECK quantity >= 0']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (product_id, warehouse_id) [unique, name: 'uq_stock_product_warehouse']
+    product_id [name: 'ix_stock_product_id']
+    warehouse_id [name: 'ix_stock_warehouse_id']
+  }
+}
+
+Table stock_log {
+  id int [pk, increment, note: 'Журнал движений (аудит)']
+  product_id int [not null, ref: > products.id, note: 'ON DELETE RESTRICT']
+  warehouse_id int [not null, ref: > warehouses.id, note: 'ON DELETE RESTRICT']
+  change int [not null, note: 'Дельта количества']
+  quantity_before int [not null]
+  quantity_after int [not null]
+  operation varchar(50) [not null, note: 'purchase_receive, shipment_ship']
+  changed_at timestamptz [not null, note: 'server_default now()']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    product_id [name: 'ix_stock_log_product_id']
+    warehouse_id [name: 'ix_stock_log_warehouse_id']
+  }
+}
+
+// Техническая таблица Alembic (не доменная): alembic_version — при необходимости добавьте вручную.

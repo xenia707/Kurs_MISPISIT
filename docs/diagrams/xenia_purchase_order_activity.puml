@@ -1,0 +1,87 @@
+@startuml xenia_purchase_order_activity
+' Диаграмма деятельности: заказ товара у поставщика
+' Охват: оформление черновика POST /api/purchase-orders/
+' Сервис: PurchaseOrderService.create
+'
+' Рендер: plantuml.com — разметка activity / swimlane
+
+title Деятельность: заказ товара у поставщика (создание черновика заказа)
+
+|Менеджер / администратор\n(manager, admin)|
+start
+:Открыть в SPA раздел\n«Заказы поставщику»;
+:Выбрать поставщика и склад;
+:Добавить строки заказа:\nтовар (SKU), количество,\nцена за единицу;
+:Отправить форму;
+
+|Клиент / браузер|
+if (Пользователь\nавторизован?) then (нет)
+  :Редирект на страницу входа;
+  stop
+endif
+
+|API (FastAPI)|
+if (Роль writer:\nmanager или admin?) then (нет)
+  :Ответ **403** Forbidden;
+  stop
+endif
+
+:HTTP **POST** /api/purchase-orders/\nтело PurchaseOrderCreate;
+
+|Сервис PurchaseOrderService|
+if (Поставщик\nсуществует?) then (нет)
+  :Ошибка **invalid_supplier**;
+  stop
+endif
+
+if (Склад\nсуществует?) then (нет)
+  :Ошибка **invalid_warehouse**;
+  stop
+endif
+
+repeat
+  :Следующая строка заказа;
+  if (Товар\nсуществует?) then (нет)
+    :Ошибка **invalid_product**;
+    stop
+  endif
+repeat while (Есть ещё строки?) is (да)
+
+if (У поставщика заданы\nкатегории supplied_category_ids?) then (да)
+  if (Все товары\nв разрешённых категориях?) then (нет)
+    :Ошибка **supplier_category_mismatch**;
+    stop
+  endif
+endif
+
+if (У поставщика заданы\nгорода service_cities?) then (да)
+  if (У склада указан city\nи он в списке поставщика?) then (нет)
+    :Ошибка **supplier_city_mismatch**\nили **warehouse_city_required**;
+    stop
+  endif
+endif
+
+|Репозитории + транзакция|
+:INSERT **purchase_orders**\nstatus = **draft**;
+repeat
+  :INSERT **purchase_items**\nreceived_quantity = 0;
+repeat while (Ещё строки?) is (да)
+
+|БД PostgreSQL|
+:Фиксация транзакции\n(commit сессии запроса);
+
+|API|
+:Ответ **201**\nPurchaseOrderDetailResponse;
+
+|Менеджер / администратор|
+:Просмотреть карточку\nчерновика заказа;
+
+stop
+
+legend bottom
+  После создания черновика возможны прецеденты
+  «Приёмка товара по заказу», «Изменить заказ»
+  (смена статуса, частичная приёмка) — **отдельные** сценарии сервиса.
+end legend
+
+@enduml

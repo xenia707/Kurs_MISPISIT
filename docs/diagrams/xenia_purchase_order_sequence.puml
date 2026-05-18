@@ -1,0 +1,102 @@
+@startuml xenia_purchase_order_sequence
+' Xenia WMS — создание заказа поставщику: POST /api/purchase-orders/
+' Код: purchase_orders.create_order → PurchaseOrderService.create
+' Рендер: plantuml.com или расширение PlantUML в IDE
+
+skinparam sequenceMessageAlign center
+
+actor "Менеджер" as M
+participant "SPA\n(React)" as SPA
+participant "FastAPI\n/api/purchase-orders" as API
+participant "PurchaseOrderService" as S
+participant "Репозитории" as R
+database "PostgreSQL" as DB
+
+M -> SPA : заполняет форму\n(поставщик, склад, строки)
+SPA -> API : **POST** JSON PurchaseOrderCreate\nAuthorization: Bearer
+activate API
+
+API -> API : require_reader + rate limit\nWriteUser (manager/admin)
+
+API -> S : create(user_id, payload)
+activate S
+
+S -> R : SupplierRepository.get_by_id
+activate R
+R -> DB : SELECT suppliers
+activate DB
+DB --> R
+deactivate DB
+deactivate R
+
+S -> R : WarehouseRepository.get_by_id
+activate R
+R -> DB : SELECT warehouses
+activate DB
+DB --> R
+deactivate DB
+deactivate R
+
+loop для каждой позиции items
+  S -> R : ProductRepository.get_by_id
+  activate R
+  R -> DB : SELECT products
+  activate DB
+  DB --> R
+  deactivate DB
+  deactivate R
+end
+
+note right of S
+  Бизнес-валидация: **supplied_category_ids**,
+  **service_cities** vs city склада  
+  При ошибке: **invalid_*** / **supplier_*_mismatch**
+end note
+
+S -> R : PurchaseOrderRepository.create\n(status = draft)
+activate R
+R -> DB : INSERT purchase_orders
+activate DB
+DB --> R
+deactivate DB
+deactivate R
+
+loop каждая строка заказа
+  S -> R : PurchaseItemRepository.create\nreceived_quantity = 0
+  activate R
+  R -> DB : INSERT purchase_items
+  activate DB
+  DB --> R
+  deactivate DB
+  deactivate R
+end
+
+S -> S : session.refresh(order)
+
+S --> API : PurchaseOrder (ORM)
+deactivate S
+
+API -> S : items_for_order(po.id)
+activate S
+S -> R : SELECT строк заказа
+activate R
+R -> DB
+activate DB
+DB --> R : purchase_items
+deactivate DB
+deactivate R
+S --> API : список PurchaseItem
+deactivate S
+
+API --> SPA : **201** PurchaseOrderDetailResponse
+deactivate API
+
+SPA --> M : отображение черновика заказа
+
+legend right
+  Ошибки (до INSERT): invalid_supplier, invalid_warehouse,
+  invalid_product, supplier_category_mismatch,
+  supplier_city_mismatch, warehouse_city_required → **4xx** из API
+endlegend
+
+@enduml

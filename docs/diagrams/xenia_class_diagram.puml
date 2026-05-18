@@ -1,0 +1,98 @@
+@startuml xenia_class_diagram
+' Диаграмма классов — слои backend Xenia WMS
+' Роутер в FastAPI — функции; на схеме фасад модуля.
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+top to bottom direction
+
+title Диаграмма классов (фрагмент backend: закупки и учёт)
+
+package "app.api.routers" {
+  class purchase_orders_router <<Facade>> {
+    HTTP POST/GET/PATCH …/purchase-orders
+  }
+}
+
+package "app.api.dto" {
+  class PurchaseOrderCreate {
+    +supplier_id : int
+    +warehouse_id : int
+    +items : List
+  }
+  class PurchaseOrderDetailResponse {
+    +items : List
+    +ordered_units : int
+    +received_units : int
+  }
+}
+
+package "app.api.services" {
+  class PurchaseOrderService {
+    +create(user_id, payload) : PurchaseOrder
+    +receive(order_id, body)
+    +get_by_id(id)
+  }
+  class StockService {
+    +add_or_update_stock(...)
+  }
+}
+
+package "app.repositories" {
+  abstract class BaseRepository {
+    #model
+    +get_by_id(session, id)
+    +create(session, kwargs)
+  }
+  class PurchaseOrderRepository
+  class PurchaseItemRepository
+  class SupplierRepository
+  class WarehouseRepository
+  class ProductRepository
+}
+
+package "app.models" {
+  class PurchaseOrder {
+    +id : int
+    +supplier_id : int
+    +warehouse_id : int
+    +status
+    +received_at
+  }
+  class PurchaseItem {
+    +purchase_order_id : int
+    +product_id : int
+    +quantity : int
+    +received_quantity : int
+  }
+}
+
+purchase_orders_router ..> PurchaseOrderService : Depends(Dishka)
+purchase_orders_router ..> PurchaseOrderCreate : body
+purchase_orders_router ..> PurchaseOrderDetailResponse : ответ
+
+PurchaseOrderService ..> PurchaseOrderCreate
+PurchaseOrderService ..> PurchaseOrderDetailResponse : model_validate\n+ агрегаты
+PurchaseOrderService --> PurchaseOrderRepository
+PurchaseOrderService --> PurchaseItemRepository
+PurchaseOrderService --> SupplierRepository
+PurchaseOrderService --> WarehouseRepository
+PurchaseOrderService --> ProductRepository
+PurchaseOrderService ..> StockService : при приёмке
+
+PurchaseOrderRepository --|> BaseRepository
+PurchaseItemRepository --|> BaseRepository
+SupplierRepository --|> BaseRepository
+WarehouseRepository --|> BaseRepository
+ProductRepository --|> BaseRepository
+
+PurchaseOrderRepository ..> PurchaseOrder : persists
+PurchaseItemRepository ..> PurchaseItem : persists
+PurchaseOrder "1" o-- "*" PurchaseItem
+
+note as N1
+  BaseRepository параметризован классом ORM;
+  AsyncSession передаётся в методы из контейнера запроса (Dishka).
+end note
+
+@enduml

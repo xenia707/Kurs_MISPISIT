@@ -1,0 +1,90 @@
+@startuml xenia_use_case
+' Диаграмма прецедентов — Xenia WMS
+' Роли: UserRole (admin, manager, viewer) см. app/api/deps.py
+' Рендер: plantuml.com или PlantUML plugin
+
+left to right direction
+skinparam actorStyle awesome
+skinparam packageStyle rectangle
+skinparam rectangle {
+  RoundCorner 8
+}
+
+actor "Наблюдатель\n(role: viewer)" as V
+actor "Менеджер\n(role: manager)" as M
+actor "Администратор\n(role: admin)" as A
+
+rectangle "Система «Xenia WMS»" {
+
+  usecase "Вход в систему\n(JWT)" as UC_LOGIN
+
+  package "Закупки" #DDEEFF {
+    usecase "Просмотр списка заказов\nпоставщику" as UC_PO_LIST
+    usecase "Просмотр карточки заказа" as UC_PO_GET
+    usecase "Создать заказ поставщику\n(черновик)" as UC_PO_CREATE
+    usecase "Изменить заказ\n(PATCH, статус)" as UC_PO_PATCH
+    usecase "Приёмка товара по заказу\n(POST …/receive)" as UC_PO_RECV
+  }
+
+  package "Учёт" {
+    usecase "Просмотр остатков" as UC_STOCK
+    usecase "Просмотр отчётов\n(сводка, низкий остаток, журнал)" as UC_REPORTS
+  }
+
+  package "Справочники и отгрузки" {
+    usecase "Ведение номенклатуры,\nскладов, поставщиков" as UC_MASTER
+    usecase "Оформление отгрузки\nсо склада" as UC_SHIP
+  }
+
+  package "Администрирование" {
+    usecase "Управление\nпользователями" as UC_USERS
+  }
+}
+
+' --- Авторизация: все сценарии после входа
+V --> UC_LOGIN
+M --> UC_LOGIN
+A --> UC_LOGIN
+
+' --- Просмотр: reader (все роли)
+V --> UC_PO_LIST
+V --> UC_PO_GET
+V --> UC_STOCK
+V --> UC_REPORTS
+M --> UC_PO_LIST
+M --> UC_PO_GET
+A --> UC_PO_LIST
+A --> UC_PO_GET
+M --> UC_STOCK
+M --> UC_REPORTS
+A --> UC_STOCK
+A --> UC_REPORTS
+
+' --- Мутации закупки и справочников: writer (manager, admin)
+M --> UC_PO_CREATE
+M --> UC_PO_PATCH
+M --> UC_PO_RECV
+M --> UC_MASTER
+M --> UC_SHIP
+A --> UC_PO_CREATE
+A --> UC_PO_PATCH
+A --> UC_PO_RECV
+A --> UC_MASTER
+A --> UC_SHIP
+
+' --- Только admin
+A --> UC_USERS
+
+' --- Зависимость: сценарии записи требуют аутентификации (упрощённо)
+UC_PO_CREATE ..> UC_LOGIN : <<include>>
+UC_PO_PATCH ..> UC_LOGIN : <<include>>
+UC_PO_RECV ..> UC_LOGIN : <<include>>
+UC_MASTER ..> UC_LOGIN : <<include>>
+UC_SHIP ..> UC_LOGIN : <<include>>
+UC_USERS ..> UC_LOGIN : <<include>>
+
+note right of UC_PO_CREATE
+  Прецеденты **Просмотр*** не дублируют\n<<include>> к «Вход» на диаграмме,\nно в API везде нужен Bearer JWT.
+end note
+
+@enduml

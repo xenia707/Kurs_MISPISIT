@@ -1,0 +1,30 @@
+@startuml xenia_c4_context
+' C4 — уровень контекста (System Context)
+' Xenia WMS: внешнее окружение и граница системы
+'
+' Рендер: https://www.plantuml.com/plantuml (подгружает include по HTTPS)
+' Локально: plantuml.jar + интернет ИЛИ скачать C4-PlantUML в корень проекта
+
+!includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.10.0/C4_Context.puml
+
+LAYOUT_TOP_DOWN()
+SHOW_LEGEND()
+
+title Контекстная диаграмма — система Xenia WMS
+
+Person(user, "Пользователь WMS", "Сотрудник склада или офиса: роли viewer, manager, admin (учётная запись в системе)")
+
+System(xenia, "Xenia WMS", "Веб-ориентированная информационная система управления складом: справочники, заказы поставщикам, отгрузки, остатки и отчёты.")
+
+System_Ext(browser, "Веб-браузер", "Клиентское приложение открывается в браузере на рабочей станции пользователя.")
+
+Rel(user, browser, "Работает с интерфейсом", "HTTPS")
+
+Rel(browser, xenia, "Запрашивает страницу и REST API", "HTTPS / JSON\n(/api)")
+
+note right of xenia
+  Граница системы — логически Xenia WMS как продукт.
+  SPA и API развёртываются отдельно — см. диаграмму контейнеров.
+end note
+
+@enduml

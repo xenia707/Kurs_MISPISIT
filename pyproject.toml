@@ -1,0 +1,42 @@
+[tool.poetry]
+name = "xenia-wms"
+version = "0.1.0"
+description = "Warehouse Management System backend (course project)"
+authors = []
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.14"
+fastapi = "^0.115.0"
+uvicorn = { extras = ["standard"], version = "^0.34.0" }
+sqlalchemy = { extras = ["asyncio"], version = "^2.0.36" }
+asyncpg = "^0.30.0"
+psycopg2-binary = "^2.9.10"
+alembic = "^1.14.0"
+pydantic-settings = "^2.7.0"
+dishka = "^1.4.0"
+redis = "^5.2.0"
+fastapi-limiter = "^0.1.6"
+passlib = { extras = ["bcrypt"], version = "^1.7.4" }
+# passlib 1.7 читает bcrypt.__about__.__version__; в bcrypt 4.1+ атрибут убран — шум в логах и лишний traceback.
+bcrypt = ">=4.0.1,<4.1"
+python-jose = { extras = ["cryptography"], version = "^3.3.0" }
+email-validator = "^2.3.0"
+python-multipart = "^0.0.27"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3.0"
+pytest-asyncio = "^0.25.0"
+httpx = "^0.28.0"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

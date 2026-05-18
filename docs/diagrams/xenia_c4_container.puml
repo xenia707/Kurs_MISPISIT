@@ -1,0 +1,36 @@
+@startuml xenia_c4_container
+' C4 — уровень контейнеров (Containers)
+' Стек: frontend/README, Dockerfile, docker-compose
+'
+' Рендер: plantuml.com (HTTPS include)
+
+!includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.10.0/C4_Container.puml
+
+LAYOUT_TOP_DOWN()
+SHOW_LEGEND()
+
+title Диаграмма контейнеров — Xenia WMS
+
+Person(user, "Пользователь WMS", "Менеджер / администратор / наблюдатель")
+
+Container_Boundary(wms, "Система Xenia WMS") {
+  Container(spa, "Клиентское приложение", "TypeScript, React, Vite, TanStack Router/Query", "Одностраничное приложение: экраны заказов, отгрузок, отчётов, справочников.")
+  Container(api, "REST API", "Python, FastAPI, Uvicorn, SQLAlchemy, Dishka", "Бизнес-логика, JWT, маршруты /api, доступ к БД через асинхронный пул сессий.")
+  ContainerDb(db, "База данных", "PostgreSQL", "Номенклатура, документы, остатки, журнал; миграции Alembic.")
+  Container(redis, "Redis", "Брокер лимитера", "Опционально (REDIS_URL): rate limit запросов API.")
+}
+
+System_Ext(browser, "Браузер", "Chrome, Edge, …")
+
+Rel(user, browser, "Использует")
+Rel(browser, spa, "Загружает UI и статику", "HTTPS")
+Rel(spa, api, "Вызывает JSON API", "HTTPS\n`/api` + Bearer JWT")
+Rel(api, db, "Читает и пишет данные", "SQL\nasyncpg / SQLAlchemy 2")
+Rel_R(api, redis, "Rate limit (если задан REDIS_URL)", "TCP")
+
+note right of api
+  Контейнер **REST API** в Docker связан с БД
+  и (если включён) с Redis по внутренней сети compose.
+end note
+
+@enduml
